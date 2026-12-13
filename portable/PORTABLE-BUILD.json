@@ -156,13 +156,13 @@
     "lib/door/door-uv.sh": "39f650fd9615b1312ce767b657d6d80596d89dca4919b109967918e47551eeb9",
     "lib/door/door.sh": "201756023b6f6f489c66aada975f29ab7f9c244fd1d2e8fdaee66285ad076aaf",
     "lib/door/needs": "474ff562ee1a34a3563f1cc8020903cf79dce4ee19dfd9d6974de531b4cbfafa",
-    "scripts/brief-agents": "f1fc214ed13bcb07cae476a9be22cb51ed9857e74c5a8cb4621ecf0af9372ad2",
+    "scripts/brief-agents": "1dc5b418d1b9dd14a17f21e35201f362593680df36248acbcbae093a489c6798",
     "scripts/brief-agents.py": "ce4a10d87c03a3392feb85657a8d6387b500843a53c5fe1f219930a38931a2b7",
-    "scripts/brief_agents_core.py": "3656399ca85fc8101c47f5be8284ed0480e162c1fb7f70fa0a2c6e71953f37d5",
+    "scripts/brief_agents_core.py": "aa9caa73c53cf696f8a20a1c631771619180c3112587d9af1ec5248e19914d01",
     "skills/brief-agents/SKILL.md": "127180601033e3a0b7f95203e74589b82162564c2bd1914339e461be137ad80b"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "57d14c23861e086f7041d5452cd2e09a2f8b2451",
+  "source_commit": "745a6a8a503f184745121a60170cc8cec4f45d11",
   "source_repo": "haiggoh/brief-agents",
-  "transform_version": "2"
+  "transform_version": "3"
 }

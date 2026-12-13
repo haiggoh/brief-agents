@@ -1,5 +1,5 @@
-# requires: python>=3.9 (door: bin/brief-agents) — internal module, no user entry point;
-# only the door-routed entries import it (bin/brief-agents.py, hooks/brief-*.py).
+# requires: python>=3.9 (door: scripts/brief-agents) — internal module, no user entry point;
+# only the door-routed entries import it (scripts/brief-agents.py, hooks/brief-*.py).
 """Pure, unit-testable core for brief-agents.
 
 Scans the three durable-rule layers a Claude Code orchestrator session sees — but a
@@ -10,7 +10,7 @@ re-deriving them (or violating one blindly, e.g. hand-editing installed_plugins.
 because it never heard of no-hidden-changes).
 
 Design rules mirrored from get-haiggoh's core:
-  * No subprocess/network here. bin/brief-agents.py and hooks/brief-check.py are the only
+  * No subprocess/network here. scripts/brief-agents.py and hooks/brief-check.py are the only
     places that shell out; this module is trivially mockable in tests.
   * Every loader/scanner is FAIL-SAFE — a missing/corrupt input returns an empty
     structure, never raises. A SessionStart hook must not crash on a malformed file.

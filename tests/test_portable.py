@@ -61,9 +61,22 @@ def test_host_to_portable_file_set_is_pinned():
     rewritten to ../scripts in the portable copies."""
     for s in sorted(ROOT.glob("skills/*/SKILL.md")):
         assert (PORTABLE / s.relative_to(ROOT)).is_file(), f"host skill missing: {s}"
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ba_build_portable", ROOT / "scripts" / "build-portable.py")
+    assert spec is not None and spec.loader is not None
+    bp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bp)
     for rel in ("brief-agents", "brief-agents.py", "brief_agents_core.py"):
         assert (PORTABLE / "scripts" / rel).is_file(), rel
-        assert (PORTABLE / "scripts" / rel).read_bytes() == (ROOT / "bin" / rel).read_bytes(), rel
+        expected = (ROOT / "bin" / rel).read_bytes()
+        for old, new in bp.TRANSFORMS.get("scripts/" + rel, []):
+            expected = expected.replace(old.encode("utf-8"), new.encode("utf-8"))
+        assert (PORTABLE / "scripts" / rel).read_bytes() == expected, rel
+    # regression pin (validator finding 2026-12-13): the portable door wrapper must not point
+    # at the host-only bin/ path — its ENTRY must resolve inside the portable tree
+    wrapper = (PORTABLE / "scripts" / "brief-agents").read_bytes()
+    assert b"$ROOT/scripts/brief-agents.py" in wrapper, "portable wrapper still points at bin/"
+    assert (PORTABLE / "scripts" / "brief-agents.py").is_file(), "wrapper ENTRY must exist in portable/"
     for rel in ("door.sh", "door-uv.sh", "needs", "door-kit.json"):
         assert (PORTABLE / "lib" / "door" / rel).is_file(), rel
         assert (PORTABLE / "lib" / "door" / rel).read_bytes() == \

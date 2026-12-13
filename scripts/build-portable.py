@@ -45,7 +45,7 @@ import tempfile
 import zipfile
 
 SCHEMA = "haiggoh-portable-build/1"
-TRANSFORM_VERSION = "2"
+TRANSFORM_VERSION = "3"
 BUILDER = "scripts/build-portable.py"
 BUILDER_VERSION = "1.1.0"
 FALLBACK_SOURCE_REPO = "haiggoh/brief-agents"   # pinned: never derive from the clone's dir name
@@ -90,6 +90,16 @@ TRANSFORMS = {
     ],
     "skills/brief-agents/SKILL.md": [
         ("${CLAUDE_PLUGIN_ROOT}/bin/brief-agents", "${CLAUDE_PLUGIN_ROOT}/scripts/brief-agents"),
+    ],
+    # The wrapper and the requires: header are copied verbatim, so their bin/ refs must be
+    # rewritten too — otherwise the portable CLI door points at ENTRY=$ROOT/bin/brief-agents.py
+    # which does not exist in the portable tree (dead door, exit 2, no classifier token).
+    # One anchor covers the .py suffix as well (substring).
+    "scripts/brief-agents": [
+        ("bin/brief-agents", "scripts/brief-agents"),
+    ],
+    "scripts/brief_agents_core.py": [
+        ("bin/brief-agents", "scripts/brief-agents"),
     ],
 }
 
