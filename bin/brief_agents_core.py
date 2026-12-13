@@ -133,16 +133,27 @@ def scan_claude_md(text):
     return out
 
 
+_WALK_CACHE = {}
+
+
 def find_project_claude_mds(cwd):
     """Project-level CLAUDE.md / AGENTS.md under the cwd tree (not the global ~/.claude one).
 
     Shallow, bounded walk: skips VCS/dependency/cache dirs and caps depth so a scan from a
-    huge tree stays cheap. Returns absolute paths, deterministically sorted."""
+    huge tree stays cheap. Returns absolute paths, deterministically sorted.
+    Walked once per cwd per process (is_stale + generate asked 3x; ~10k dirs each from a
+    folder of repos) — the hook and CLI are short-lived, so a file appearing mid-run is moot."""
+    cwd = os.path.abspath(cwd)
+    if cwd not in _WALK_CACHE:
+        _WALK_CACHE[cwd] = _walk_project_claude_mds(cwd)
+    return list(_WALK_CACHE[cwd])
+
+
+def _walk_project_claude_mds(cwd):
     skip = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache",
             ".pytest_cache", "dist", "build", ".next", "target", ".cache"}
     names = {"CLAUDE.md", "AGENTS.md"}
     found = []
-    cwd = os.path.abspath(cwd)
     base_depth = cwd.rstrip(os.sep).count(os.sep)
     for root, dirs, files in os.walk(cwd):
         # prune noisy dirs and hidden dirs (but allow the top-level itself)

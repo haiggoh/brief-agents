@@ -405,6 +405,34 @@ def test_cwd_slug():
     check(core.cwd_slug("/a/b.c") == "-a-b-c", "slugs . to - as well")
 
 
+def test_project_walk_runs_once_per_process():
+    """2026-12-13: is_stale + generate walked the cwd tree 3x (~10k dirs from a repo-of-repos
+    folder) -> up to 17 s at SessionStart. One walk per cwd per process."""
+    print("find_project_claude_mds walks once")
+    with tempfile.TemporaryDirectory() as d:
+        open(os.path.join(d, "CLAUDE.md"), "w").write("# t\n## H\ngist\n")
+        os.environ["BRIEF_AGENTS_INDEX_FILE"] = os.path.join(d, "index.md")
+        os.environ["BRIEF_AGENTS_FINGERPRINT_FILE"] = os.path.join(d, "fp")
+        os.environ["BRIEF_AGENTS_GLOBAL_CLAUDE_MD"] = os.path.join(d, "CLAUDE.md")
+        os.environ["BRIEF_AGENTS_INSTALLED_PLUGINS_FILE"] = os.path.join(d, "ip.json")
+        os.environ["BRIEF_AGENTS_MEMORY_INDEX_FILE"] = os.path.join(d, "MEMORY.md")
+        real, calls = core.os.walk, []
+        core.os.walk = lambda *a, **k: (calls.append(a[0]), real(*a, **k))[1]
+        try:
+            core.is_stale(d)
+            core.generate(d)
+            found = core.find_project_claude_mds(d)
+            found.append("mutated-by-caller")
+            check(calls.count(os.path.abspath(d)) == 1, "one walk for is_stale + generate (got %d)" % calls.count(os.path.abspath(d)))
+            check("mutated-by-caller" not in core.find_project_claude_mds(d), "callers get a copy, not the cache")
+        finally:
+            core.os.walk = real
+            for k in ("BRIEF_AGENTS_INDEX_FILE", "BRIEF_AGENTS_FINGERPRINT_FILE",
+                      "BRIEF_AGENTS_GLOBAL_CLAUDE_MD", "BRIEF_AGENTS_INSTALLED_PLUGINS_FILE",
+                      "BRIEF_AGENTS_MEMORY_INDEX_FILE"):
+                os.environ.pop(k, None)
+
+
 def main():
     for fn in (test_scan_claude_md, test_extract_nudge_bash, test_extract_nudge_python,
                test_extract_nudge_fallback, test_extract_nudge_truncated_fragment,
@@ -412,7 +440,8 @@ def main():
                test_filter_memory_for_agents, test_cap_with_pointer,
                test_fingerprint, test_is_stale, test_generate_degraded_scan_no_fresh_stamp,
                test_load_installed_plugins,
-               test_plugin_briefing_line, test_build_index, test_cwd_slug):
+               test_plugin_briefing_line, test_build_index, test_cwd_slug,
+               test_project_walk_runs_once_per_process):
         fn()
     if _fails:
         print("\nFAILURES: %d" % len(_fails))
