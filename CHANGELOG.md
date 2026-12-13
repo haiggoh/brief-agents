@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.8] — 2026-12-13
+
+### Changed — SessionStart walks the project tree once, not three times
+
+- `find_project_claude_mds` was called by `is_stale` and twice by `generate` in the same hook
+  run, each a full depth-4 walk of the cwd. From a folder of repos (~10,800 dirs) that cost
+  ~1 s warm and up to 17 s cold during the SessionStart burst. The walk is now cached per cwd
+  for the process lifetime (callers get a copy). Measured from such a folder: 0.8–1.0 s ->
+  0.3–0.4 s per hook run.
+
 ## [0.2.7] — 2026-11-16
 
 ### Fixed — the ship gate never ran pytest: test_cmd quoted the invocation inside echo '...'
