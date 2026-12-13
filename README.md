@@ -65,11 +65,33 @@ stop an unbriefed code delegation at the moment it happens so you re-issue it co
 Normally hands-off: the SessionStart hook keeps the index current. To drive it manually:
 
 ```
-python3 bin/brief-agents.py generate   # rebuild the index + re-stamp the fingerprint
-python3 bin/brief-agents.py show       # print it (rebuilding first if stale)
-python3 bin/brief-agents.py path       # print the index path
-python3 bin/brief-agents.py stale      # exit 0 if stale/missing, 1 if fresh
+sh bin/brief-agents generate   # rebuild the index + re-stamp the fingerprint
+sh bin/brief-agents show       # print it (rebuilding first if stale)
+sh bin/brief-agents path       # print the index path
+sh bin/brief-agents stale      # exit 0 if stale/missing, 1 if fresh
 ```
+
+Always go through the **door wrapper** `bin/brief-agents` (not `bin/brief-agents.py`
+directly): the wrapper is floor-safe — without a Python ≥ 3.9 it prints one clear reason
+(hooks: once per session, exit 0, so the session never breaks) or, on a terminal, offers a
+root-free private Python via uv (~20 MB, one confirmation, remembered).
+
+## Requirements and floor
+
+Base floor = an untouched Mac: `/bin/sh`, `/bin/bash` 3.2, **no** Command Line Tools
+(`/usr/bin/python3` is then only Apple's installer shim, which is never executed), no
+Homebrew. Every entry point is a *door* routed through `bin/brief-agents` (vendored
+`lib/door/`, drift-gated by `door-kit check`):
+
+| feature | needs | on the floor | root-free route |
+|---|---|---|---|
+| SessionStart + PreToolUse hooks (`hooks.json`) | `/bin/sh`; Python ≥ 3.9 only to emit the nudge / enforce | no Python → ONE reason on stdout once per session, exit 0 (session never breaks); enforcement fails safe (allow) | run the CLI door once on a terminal (accept the uv offer) |
+| CLI (`generate` / `show` / `path` / `stale`) | Python ≥ 3.9 | no Python → ONE reason on stderr, exit 1; on a TTY offers the private uv-fetched Python (~20 MB) once, remembered | `xcode-select --install`, or accept the door's uv offer |
+| `bin/door-kit` shim (kit drift gate) | a real `door-kit` on PATH | not on PATH → one line naming the PATH fix, exit 127 | put run-to-completion's `bin/` on PATH |
+
+Full compatibility at the floor: partial — every entry point answers visibly (never SILENT,
+never CRASH), and the index itself needs a Python ≥ 3.9, which the door fetches root-free
+after one confirmation.
 
 Then, when delegating code/architecture work, paste the relevant lines from
 `~/.claude/agent-briefing-index.md` into the subagent's prompt, or tell it to read that
@@ -79,15 +101,21 @@ file first.
 
 ```
 .claude-plugin/plugin.json   plugin manifest (no `hooks` key — hooks auto-load)
-hooks/hooks.json             SessionStart + PreToolUse wiring
+hooks/hooks.json             SessionStart + PreToolUse wiring (both through the door)
 hooks/brief-check.py         staleness check + regen + the model-facing nudge (SessionStart)
 hooks/brief-pretool.py       call-time enforcement on Agent/Task/Workflow (PreToolUse)
-bin/brief_agents_core.py     pure, fail-safe scan/parse/fingerprint/assembly logic
+bin/brief-agents             door wrapper: floor check → ONE reason or private-Python bootstrap
 bin/brief-agents.py          CLI (generate / show / path / stale)
+bin/brief_agents_core.py     pure, fail-safe scan/parse/fingerprint/assembly logic (internal)
+bin/door-kit                 shim to the door-kit tool (kit drift gate)
+lib/door/                    vendored door kit (door.sh, door-uv.sh, needs + provenance json)
 skills/brief-agents/SKILL.md the procedure: what the index is, when to brief, when to regen
 tests/test_core.py           unit tests for scanning, extraction, ranking, fingerprint
 tests/test_hook.sh           SessionStart hook emits a valid model-only nudge + regenerates
 tests/test_pretool.sh        PreToolUse hook: deny/allow/soft-reminder/fail-safe cases
+tests/test_doors.py          door contracts: spawn seam, once-per-session, never-download
+tests/test_doors.sh          every door probed at the base floor via floor-sandbox.sh
+scripts/build-portable.py    regenerates portable/ from the host tree (never hand-edit)
 ```
 
 ## Tests
@@ -96,9 +124,12 @@ tests/test_pretool.sh        PreToolUse hook: deny/allow/soft-reminder/fail-safe
 python3 tests/test_core.py
 bash    tests/test_hook.sh
 bash    tests/test_pretool.sh
+python3 tests/test_doors.py
+sh      tests/test_doors.sh
 ```
 
-Both run directly against the source with no third-party dependencies.
+All run directly against the source with no third-party dependencies (the door tests need
+`floor-sandbox.sh` from run-to-completion on PATH).
 
 ## License
 

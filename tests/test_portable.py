@@ -55,22 +55,30 @@ def test_portable_manifest_same_name_no_bin():
 
 
 def test_host_to_portable_file_set_is_pinned():
-    """Every host skill + hook + script must exist in portable/; the CLI and core move
-    bin/ -> scripts/ byte-identical; the hooks' ../bin import path is rewritten to
-    ../scripts in the portable copies."""
+    """Every host skill + hook + script must exist in portable/; the CLI, core and the door
+    wrapper move bin/ -> scripts/ byte-identical (the wrapper without exec suffix still gets
+    +x from the build); the vendored lib/door kit ships too; the hooks' ../bin import path is
+    rewritten to ../scripts in the portable copies."""
     for s in sorted(ROOT.glob("skills/*/SKILL.md")):
         assert (PORTABLE / s.relative_to(ROOT)).is_file(), f"host skill missing: {s}"
-    for rel in ("brief-agents.py", "brief_agents_core.py"):
+    for rel in ("brief-agents", "brief-agents.py", "brief_agents_core.py"):
         assert (PORTABLE / "scripts" / rel).is_file(), rel
         assert (PORTABLE / "scripts" / rel).read_bytes() == (ROOT / "bin" / rel).read_bytes(), rel
+    for rel in ("door.sh", "door-uv.sh", "needs", "door-kit.json"):
+        assert (PORTABLE / "lib" / "door" / rel).is_file(), rel
+        assert (PORTABLE / "lib" / "door" / rel).read_bytes() == \
+            (ROOT / "lib" / "door" / rel).read_bytes(), rel
+    assert os.access(PORTABLE / "scripts" / "brief-agents", os.X_OK), "door wrapper must be executable in portable/"
     for rel in ("brief-check.py", "brief-pretool.py"):
         assert (PORTABLE / "hooks" / rel).is_file(), rel
     for hk in ("brief-check.py", "brief-pretool.py"):
         text = (PORTABLE / "hooks" / hk).read_text(encoding="utf-8")
         assert '"..", "scripts")' in text and '"..", "bin")' not in text, hk
     hooks = json.loads((PORTABLE / "hooks" / "hooks.json").read_text(encoding="utf-8"))
-    refs = re.findall(r"\$\{?CLAUDE_PLUGIN_ROOT\}?/hooks/([A-Za-z0-9_.-]+)", json.dumps(hooks))
-    assert refs and all((PORTABLE / "hooks" / r).is_file() for r in refs), refs
+    assert "/bin/" not in json.dumps(hooks), "portable hooks.json must not reference bin/"
+    refs = re.findall(r"\$\{?CLAUDE_PLUGIN_ROOT\}?/((?:hooks|scripts)/[A-Za-z0-9_.-]+)",
+                      json.dumps(hooks))
+    assert refs and all((PORTABLE / r).is_file() for r in refs), refs
 
 
 def test_portable_closure_complete_and_no_escapes():

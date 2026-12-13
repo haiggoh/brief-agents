@@ -113,14 +113,17 @@ Regenerate manually when you've **just** changed a source mid-session and want t
 current before delegating:
 
 ```
-python3 ${CLAUDE_PLUGIN_ROOT}/bin/brief-agents.py generate   # rebuild + re-stamp
-python3 ${CLAUDE_PLUGIN_ROOT}/bin/brief-agents.py show       # print (rebuild if stale)
-python3 ${CLAUDE_PLUGIN_ROOT}/bin/brief-agents.py path       # just the path
+sh ${CLAUDE_PLUGIN_ROOT}/bin/brief-agents generate   # rebuild + re-stamp
+sh ${CLAUDE_PLUGIN_ROOT}/bin/brief-agents show       # print (rebuild if stale)
+sh ${CLAUDE_PLUGIN_ROOT}/bin/brief-agents path       # just the path
 ```
 
 (When installed as a plugin the scripts live under the plugin cache; the `show`/`generate`
-commands are the portable way to drive it. `generate` is safe to run repeatedly — atomic
-write, no side effects beyond the index and its fingerprint file.)
+commands are the portable way to drive it. Always call the **door wrapper** `bin/brief-agents`,
+not `bin/brief-agents.py` directly: the wrapper is floor-safe — on a Mac without Python ≥ 3.9
+it prints one reason (or, on a terminal, fetches a private Python via uv after one
+confirmation) instead of crashing. `generate` is safe to run repeatedly — atomic write, no
+side effects beyond the index and its fingerprint file.)
 
 ## What it does NOT do
 

@@ -1,6 +1,6 @@
 {
   "builder": "scripts/build-portable.py",
-  "builder_version": "1.0.0",
+  "builder_version": "1.1.0",
   "components": [
     {
       "adaptation_class": "mechanical",
@@ -27,11 +27,71 @@
       }
     },
     {
-      "adaptation_class": "native-unchanged",
+      "adaptation_class": "mechanical",
       "evidence_level": "source-inspected",
       "kind": "hooks",
-      "notes": "SessionStart check + PreToolUse delegate guard; hooks stay in hooks/",
+      "notes": "SessionStart check + PreToolUse delegate guard, both routed through the door wrapper; the portable build rewrites the wrapper path bin/ -> scripts/ (no top-level bin/ on Chat/Cowork)",
       "path": "hooks/hooks.json",
+      "surfaces": {
+        "chat": false,
+        "code": true,
+        "cowork": true
+      }
+    },
+    {
+      "adaptation_class": "mechanical",
+      "evidence_level": "source-inspected",
+      "kind": "script",
+      "notes": "door wrapper (floor check + ONE reason / private-uv bootstrap) moved bin/ -> scripts/; resolves ROOT from its own location and forwards to scripts/brief-agents.py",
+      "path": "scripts/brief-agents",
+      "surfaces": {
+        "chat": false,
+        "code": true,
+        "cowork": true
+      }
+    },
+    {
+      "adaptation_class": "native-unchanged",
+      "evidence_level": "source-inspected",
+      "kind": "library",
+      "notes": "POSIX floor-check library (door_need_python / door_once / door_exec), vendored from run-to-completion; drift-gated by door-kit check",
+      "path": "lib/door/door.sh",
+      "surfaces": {
+        "chat": false,
+        "code": true,
+        "cowork": true
+      }
+    },
+    {
+      "adaptation_class": "native-unchanged",
+      "evidence_level": "source-inspected",
+      "kind": "library",
+      "notes": "root-free private-uv fetch (PINNED, checksum-verified, UV_UNMANAGED_INSTALL)",
+      "path": "lib/door/door-uv.sh",
+      "surfaces": {
+        "chat": false,
+        "code": true,
+        "cowork": true
+      }
+    },
+    {
+      "adaptation_class": "native-unchanged",
+      "evidence_level": "source-inspected",
+      "kind": "data",
+      "notes": "declarative needs table for the doors",
+      "path": "lib/door/needs",
+      "surfaces": {
+        "chat": false,
+        "code": true,
+        "cowork": true
+      }
+    },
+    {
+      "adaptation_class": "native-unchanged",
+      "evidence_level": "source-inspected",
+      "kind": "data",
+      "notes": "vendored-kit provenance (source + per-file sha256); door-kit check gates drift",
+      "path": "lib/door/door-kit.json",
       "surfaces": {
         "chat": false,
         "code": true,
@@ -88,16 +148,21 @@
     }
   ],
   "files": {
-    ".claude-plugin/plugin.json": "96fc482f0d59a15f1ff375809c5623395aa295596ebabad040d0f386f9571ad5",
+    ".claude-plugin/plugin.json": "b0799ad32f6feb2a2ba281474ebd1b1123d0167aee72103940582a187b48464f",
     "hooks/brief-check.py": "4cb48f78af59faf4cb38aade92c4cd62c11562b73c615fd5db14b9454f22dadb",
-    "hooks/brief-pretool.py": "0201c689cd358d7b6c70bd6f5918aed4b921e32f6bbd11d5bb1f378dc2770694",
-    "hooks/hooks.json": "11b34e35726c1b07765216e99a3445e02388c8fc46b9f1f48f63ab34ecb9ab3a",
+    "hooks/brief-pretool.py": "fc4743d75e5c8f2cf96ad6c502c8470d6f7888eb4e2c6a919e041c85b4505096",
+    "hooks/hooks.json": "34470e8945668cc6d3f6dbf7c23ec4660c4e19bfd8744e3e22418664e9dd7f1c",
+    "lib/door/door-kit.json": "4e28199634a56e7126c87314324133dcf601b3ccb58949e4977ee6c5d5dc1bce",
+    "lib/door/door-uv.sh": "39f650fd9615b1312ce767b657d6d80596d89dca4919b109967918e47551eeb9",
+    "lib/door/door.sh": "201756023b6f6f489c66aada975f29ab7f9c244fd1d2e8fdaee66285ad076aaf",
+    "lib/door/needs": "474ff562ee1a34a3563f1cc8020903cf79dce4ee19dfd9d6974de531b4cbfafa",
+    "scripts/brief-agents": "f1fc214ed13bcb07cae476a9be22cb51ed9857e74c5a8cb4621ecf0af9372ad2",
     "scripts/brief-agents.py": "ce4a10d87c03a3392feb85657a8d6387b500843a53c5fe1f219930a38931a2b7",
-    "scripts/brief_agents_core.py": "01bc405fdaef5310352a89fe0822e9fcc1f005db65555dda4f74eb6374efca87",
-    "skills/brief-agents/SKILL.md": "2aa9f03832eddc30ec7a2e77d48ce0ab59306b842792b65b806069b7305f4dcd"
+    "scripts/brief_agents_core.py": "3656399ca85fc8101c47f5be8284ed0480e162c1fb7f70fa0a2c6e71953f37d5",
+    "skills/brief-agents/SKILL.md": "127180601033e3a0b7f95203e74589b82162564c2bd1914339e461be137ad80b"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "2225f2cf4087222cc40082d832f89ed979edc4da",
+  "source_commit": "57d14c23861e086f7041d5452cd2e09a2f8b2451",
   "source_repo": "haiggoh/brief-agents",
-  "transform_version": "1"
+  "transform_version": "2"
 }

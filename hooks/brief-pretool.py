@@ -92,6 +92,16 @@ def main():
         return 0  # unparseable -> allow silently
     tool_name = payload.get("tool_name", "")
     tool_input = payload.get("tool_input", {})
+    if tool_name and tool_name not in ("Agent", "Task", "Workflow"):
+        # Off-gate tool: the hooks.json matcher scopes this hook to Agent|Task|Workflow,
+        # so production traffic never looks like this — a synthetic caller (e.g. the
+        # dependency-floor probe) does. Ack visibly, exit 0: a silent allow was classified
+        # SILENT by the 2026-12-09 floor audit, indistinguishable from a dead hook. The
+        # fail-safe contract above (missing field / unparseable -> silence) is unchanged.
+        sys.stdout.write("brief-pretool: tool %r is outside this hook's gate "
+                         "(Agent|Task|Workflow) — nothing to enforce, allowing\n"
+                         % tool_name)
+        return 0
     if _is_fork(tool_name, tool_input):
         return 0  # a fork inherits full context -> no fresh subagent to brief
     text = _delegation_text(tool_name, tool_input)

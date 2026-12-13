@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.2.9] — 2026-12-13 — every entry point is a floor-safe door
+
+### Fixed — dependency-floor rollout (Task 7): no door crashes or goes silent on an untouched Mac
+
+- `hooks.json` routes both hooks through the new door wrapper `bin/brief-agents` (vendored
+  `lib/door/` kit, drift-gated by `bin/door-kit check`). On a Mac without a Python ≥ 3.9 a
+  hook now prints ONE reason once per session on stdout, exit 0 — the session never breaks —
+  where the audit measured CRASH (`bash: python3: command not found`) or SILENT.
+- The CLI (`generate` / `show` / `path` / `stale`) goes through the same door: no Python →
+  ONE reason on stderr, exit 1; on a terminal it offers a root-free private uv-fetched
+  Python (~20 MB) once per session, remembered. `/usr/bin/python3` (Apple's installer shim)
+  is never executed.
+- `hooks/brief-pretool.py` ACKs payloads for tools outside its `Agent|Task|Workflow` matcher
+  on stdout, exit 0 — a synthetic caller used to hit the designed silent allow, which the
+  2026-12-09 floor audit classified SILENT; enforcement (deny / soft reminder / fail-safe)
+  is unchanged.
+- `bin/brief_agents_core.py` (reachable but unlisted in the audit's door list) is marked
+  internal: `# requires: python>=3.9 (door: bin/brief-agents)` — only door-routed entries
+  import it.
+- `portable/` ships the door too (hooks.json wrapper path rewritten `bin/` → `scripts/`,
+  no top-level `bin/`; builder 1.1.0, transform 2); SKILL.md + README document the door
+  route; floors declared in `rtc-ship.json` (`python_floor` 3.9, `shell_floor` 3.2, the
+  door tests as the floor commands — gate receipt: `python floor (3.9): pass`,
+  `shell floor (bash 3.2): pass`, EXIT:0).
+- Door tests `tests/test_doors.py` (12 checks: spawn seam, once-per-session, never-download
+  curl stub, symlink chase, door-kit guard) + `tests/test_doors.sh` (floor-sandbox probes:
+  every door WORKS/REASON at the base floor) run in the suite and as the floor commands;
+  all three mutation checks (ack, kit guard, chase) verified RED.
+
 ## [0.2.8] — 2026-12-13
 
 ### Changed — SessionStart walks the project tree once, not three times

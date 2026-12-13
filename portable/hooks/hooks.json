@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/brief-check.py\""
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/brief-agents\" --hook check"
           }
         ]
       }
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/brief-pretool.py\""
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/brief-agents\" --hook pretool"
           }
         ]
       }

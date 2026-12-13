@@ -45,9 +45,9 @@ import tempfile
 import zipfile
 
 SCHEMA = "haiggoh-portable-build/1"
-TRANSFORM_VERSION = "1"
+TRANSFORM_VERSION = "2"
 BUILDER = "scripts/build-portable.py"
-BUILDER_VERSION = "1.0.0"
+BUILDER_VERSION = "1.1.0"
 FALLBACK_SOURCE_REPO = "haiggoh/brief-agents"   # pinned: never derive from the clone's dir name
 ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)                 # fixed zip timestamps: byte-stable zips
 
@@ -59,15 +59,27 @@ COPY_FILES = [
     "hooks/hooks.json",
     "hooks/brief-check.py",
     "hooks/brief-pretool.py",
+    "scripts/brief-agents",
     "scripts/brief-agents.py",
     "scripts/brief_agents_core.py",
+    "lib/door/door.sh",
+    "lib/door/door-uv.sh",
+    "lib/door/needs",
+    "lib/door/door-kit.json",
     "skills/brief-agents/SKILL.md",
 ]
 HOST_TO_PORTABLE = {
+    "scripts/brief-agents": "bin/brief-agents",
     "scripts/brief-agents.py": "bin/brief-agents.py",
     "scripts/brief_agents_core.py": "bin/brief_agents_core.py",
 }
 TRANSFORMS = {
+    # hooks.json routes through the door wrapper; portable has no top-level bin/ (platform
+    # rule), so the wrapper path is rewritten bin/ -> scripts/. Prefix-safe: the door anchor
+    # also rewrites any lingering `bin/brief-agents.py` ref correctly.
+    "hooks/hooks.json": [
+        ("${CLAUDE_PLUGIN_ROOT}/bin/brief-agents", "${CLAUDE_PLUGIN_ROOT}/scripts/brief-agents"),
+    ],
     "hooks/brief-check.py": [
         ('os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin")',
          'os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")'),
@@ -77,7 +89,7 @@ TRANSFORMS = {
          'os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")'),
     ],
     "skills/brief-agents/SKILL.md": [
-        ("${CLAUDE_PLUGIN_ROOT}/bin/brief-agents.py", "${CLAUDE_PLUGIN_ROOT}/scripts/brief-agents.py"),
+        ("${CLAUDE_PLUGIN_ROOT}/bin/brief-agents", "${CLAUDE_PLUGIN_ROOT}/scripts/brief-agents"),
     ],
 }
 
@@ -94,9 +106,34 @@ COMPONENTS = [
      "notes": "the briefing guidance; CLI refs rewritten bin/ -> scripts/; host personal paths "
               "replaced with ${CLAUDE_PLUGIN_ROOT} in the source"},
     {"path": "hooks/hooks.json", "kind": "hooks",
+     "adaptation_class": "mechanical", "evidence_level": "source-inspected",
+     "surfaces": {"chat": False, "cowork": True, "code": True},
+     "notes": "SessionStart check + PreToolUse delegate guard, both routed through the door "
+              "wrapper; the portable build rewrites the wrapper path bin/ -> scripts/ "
+              "(no top-level bin/ on Chat/Cowork)"},
+    {"path": "scripts/brief-agents", "kind": "script",
+     "adaptation_class": "mechanical", "evidence_level": "source-inspected",
+     "surfaces": {"chat": False, "cowork": True, "code": True},
+     "notes": "door wrapper (floor check + ONE reason / private-uv bootstrap) moved "
+              "bin/ -> scripts/; resolves ROOT from its own location and forwards to "
+              "scripts/brief-agents.py"},
+    {"path": "lib/door/door.sh", "kind": "library",
      "adaptation_class": "native-unchanged", "evidence_level": "source-inspected",
      "surfaces": {"chat": False, "cowork": True, "code": True},
-     "notes": "SessionStart check + PreToolUse delegate guard; hooks stay in hooks/"},
+     "notes": "POSIX floor-check library (door_need_python / door_once / door_exec), "
+              "vendored from run-to-completion; drift-gated by door-kit check"},
+    {"path": "lib/door/door-uv.sh", "kind": "library",
+     "adaptation_class": "native-unchanged", "evidence_level": "source-inspected",
+     "surfaces": {"chat": False, "cowork": True, "code": True},
+     "notes": "root-free private-uv fetch (PINNED, checksum-verified, UV_UNMANAGED_INSTALL)"},
+    {"path": "lib/door/needs", "kind": "data",
+     "adaptation_class": "native-unchanged", "evidence_level": "source-inspected",
+     "surfaces": {"chat": False, "cowork": True, "code": True},
+     "notes": "declarative needs table for the doors"},
+    {"path": "lib/door/door-kit.json", "kind": "data",
+     "adaptation_class": "native-unchanged", "evidence_level": "source-inspected",
+     "surfaces": {"chat": False, "cowork": True, "code": True},
+     "notes": "vendored-kit provenance (source + per-file sha256); door-kit check gates drift"},
     {"path": "hooks/brief-check.py", "kind": "hook-script",
      "adaptation_class": "mechanical", "evidence_level": "source-inspected",
      "surfaces": {"chat": False, "cowork": True, "code": True},
@@ -167,7 +204,8 @@ def build_tree(root, dest):
         else:
             with open(src, "rb") as i, open(dst, "wb") as o:
                 shutil.copyfileobj(i, o)
-        os.chmod(dst, 0o755 if rel.endswith((".sh", ".py")) else 0o644)
+        os.chmod(dst, 0o755 if rel.endswith((".sh", ".py")) or rel == "scripts/brief-agents"
+                 else 0o644)
     return manifest
 
 
@@ -242,7 +280,7 @@ def write_zip(build_dir, out_dir, name):
         for rel in sorted(walk_files(build_dir)):
             p = os.path.join(build_dir, rel)
             zi = zipfile.ZipInfo(rel, date_time=ZIP_EPOCH)          # fixed timestamp
-            mode = 0o755 if rel.endswith(".sh") else 0o644
+            mode = 0o755 if rel.endswith(".sh") or rel == "scripts/brief-agents" else 0o644
             zi.external_attr = (mode & 0xFFFF) << 16                 # fixed mode
             zi.compress_type = zipfile.ZIP_DEFLATED
             with open(p, "rb") as f:

@@ -1,3 +1,5 @@
+# requires: python>=3.9 (door: bin/brief-agents) — internal module, no user entry point;
+# only the door-routed entries import it (bin/brief-agents.py, hooks/brief-*.py).
 """Pure, unit-testable core for brief-agents.
 
 Scans the three durable-rule layers a Claude Code orchestrator session sees — but a

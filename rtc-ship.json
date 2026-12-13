@@ -8,6 +8,11 @@
   "roadmap": "",
   "assets": "",
   "refresh_plugin": "brief-agents",
-  "test_cmd": "{ echo 'python3 tests/test_core.py'; echo 'bash tests/test_hook.sh'; echo 'bash tests/test_pretool.sh'; } | parallel --will-cite -j 3 ; PY=\"$(command -v python3)\"; \"$PY\" -c \"import pytest\" 2>/dev/null || PY=\"$HOME/.local/pipx/venvs/pytest/bin/python\"; \"$PY\" -m pytest -q tests/test_cli.py tests/test_portable.py",
+  "test_cmd": "{ echo 'python3 tests/test_core.py'; echo 'bash tests/test_hook.sh'; echo 'bash tests/test_pretool.sh'; echo 'python3 tests/test_doors.py'; echo 'sh tests/test_doors.sh'; } | parallel --will-cite -j 3 ; PY=\"$(command -v python3)\"; \"$PY\" -c \"import pytest\" 2>/dev/null || PY=\"$HOME/.local/pipx/venvs/pytest/bin/python\"; \"$PY\" -m pytest -q tests/test_cli.py tests/test_portable.py",
+  "python_floor": "3.9",
+  "python_floor_test_cmd": "python3 tests/test_doors.py",
+  "shell_floor": "3.2",
+  "shell_floor_test_cmd": "sh tests/test_doors.sh",
+  "_comment_floors": "Floors declared only after real runs (floor rollout Task 7, 2026-12-13): python3.9 ran tests/test_doors.py EXIT:0 and the shell trio + door probes ran under bash 3.2 EXIT:0; the gate's floor phase lines are the receipt quoted in the commit. The floor commands are the DOOR tests, not the whole suite.",
   "require_default_branch_checkout": true
 }
