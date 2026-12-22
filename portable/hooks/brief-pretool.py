@@ -12,6 +12,10 @@ intervenes so the orchestrator re-issues the call WITH the agent-briefing index.
                    incident case, where hard enforcement is wanted.
   * Workflow    -> non-blocking additionalContext reminder (a workflow script always looks
                    code-shaped, so hard-blocking every workflow would be too disruptive).
+  * Bash        -> only a free-agent-tool stateless dispatch (payload from an inline heredoc
+                   or a `< file` redirect): "deny" like Agent; a dispatch reads no disk, so
+                   briefed = the index in its "files" or the rules pasted. Every other Bash
+                   call passes silently (the door already lets most of them out before Python).
 
 Agent(subagent_type="fork") is exempt: a fork inherits the caller's full conversation
 context (including any briefing already established), so there is nothing to brief it
@@ -28,7 +32,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 
 # SessionStart primer (appended as its own line by hooks/brief-check.py): one line, <= 160 chars.
-PRIMER = "Before Agent/Task/Workflow for architecture or code, brief the subagent with ~/.claude/agent-briefing-index.md; subagents inherit none of your rules."
+PRIMER = "Before Agent/Task/Workflow or a free dispatch for code/architecture, brief it with ~/.claude/agent-briefing-index.md; delegates inherit none of your rules."
 
 
 def _index_path():
@@ -77,6 +81,31 @@ def _delegation_text(tool_name, tool_input):
     return ""
 
 
+DISPATCH_TOOL = "free-agent-tool"
+_NO_SEND = re.compile(r"--(?:list|help|resume)\b|\s-h\b")
+_REDIRECT_IN = re.compile(r"(?<![<\d])<\s*([^\s<>|&;()]+)")
+
+
+def _dispatch_text(tool_input, cwd):
+    """A free-agent-tool stateless dispatch, as text to check: the command itself (an inline
+    heredoc payload) plus any `< file` payload, read relative to the call's cwd. None when
+    the Bash call is not a dispatch (or sends nothing: --list/--help/--resume).
+    shortcut: a payload piped in (`cat f | free-agent-tool.py`) is only seen as the command
+    text; read the pipe source too if that route shows up in practice."""
+    cmd = str(tool_input.get("command", "") or "") if isinstance(tool_input, dict) else ""
+    if DISPATCH_TOOL not in cmd or _NO_SEND.search(cmd):
+        return None
+    parts = [cmd]
+    for path in _REDIRECT_IN.findall(cmd):
+        path = os.path.expanduser(path.strip("'\"").replace("$HOME", "~", 1))
+        try:
+            with open(os.path.join(cwd or os.getcwd(), path), encoding="utf-8") as fh:
+                parts.append(fh.read(1 << 20))
+        except OSError:
+            return None  # payload we cannot see -> fail-safe allow, never a blind block
+    return " ".join(parts)
+
+
 def _emit(obj):
     sys.stdout.write(json.dumps(obj) + "\n")
     sys.stdout.flush()
@@ -92,29 +121,41 @@ def main():
         return 0  # unparseable -> allow silently
     tool_name = payload.get("tool_name", "")
     tool_input = payload.get("tool_input", {})
-    if tool_name and tool_name not in ("Agent", "Task", "Workflow"):
-        # Off-gate tool: the hooks.json matcher scopes this hook to Agent|Task|Workflow,
-        # so production traffic never looks like this — a synthetic caller (e.g. the
+    if tool_name and tool_name not in ("Agent", "Task", "Workflow", "Bash"):
+        # Off-gate tool: the hooks.json matchers scope this hook to Agent|Task|Workflow and
+        # Bash, so production traffic never looks like this — a synthetic caller (e.g. the
         # dependency-floor probe) does. Ack visibly, exit 0: a silent allow was classified
         # SILENT by the 2026-12-09 floor audit, indistinguishable from a dead hook. The
         # fail-safe contract above (missing field / unparseable -> silence) is unchanged.
         sys.stdout.write("brief-pretool: tool %r is outside this hook's gate "
-                         "(Agent|Task|Workflow) — nothing to enforce, allowing\n"
+                         "(Agent|Task|Workflow|Bash dispatch) — nothing to enforce, allowing\n"
                          % tool_name)
         return 0
     if _is_fork(tool_name, tool_input):
         return 0  # a fork inherits full context -> no fresh subagent to brief
-    text = _delegation_text(tool_name, tool_input)
+    if tool_name == "Bash":
+        text = _dispatch_text(tool_input, payload.get("cwd"))
+        if text is None:
+            return 0  # not a dispatch: every other Bash call passes silently
+    else:
+        text = _delegation_text(tool_name, tool_input)
     if not text.strip() or not _is_code_shaped(text) or _is_briefed(text):
         return 0  # nothing to enforce -> allow silently (no output = proceed)
 
     idx = _index_path()
-    reason = ("📝 brief-agents: this looks like architecture/code delegation, but the prompt "
-              "doesn't reference the agent-briefing index. Re-issue the call after briefing the "
-              "subagent with %s (paste the relevant rules or tell it to read that file) — or add "
-              "'[no-brief]' to the prompt if briefing is genuinely unneeded." % idx)
+    if tool_name == "Bash":  # a stateless dispatch reads no disk: "tell it to read" can't work
+        reason = ("📝 brief-agents: this free-agent-tool dispatch looks like architecture/code "
+                  "work, but its payload doesn't carry the agent-briefing index. A dispatch "
+                  "cannot read files, so add %s to the payload's \"files\" list (it is inlined) "
+                  "or paste the relevant rules into the prompt — or add '[no-brief]' to the "
+                  "prompt if briefing is genuinely unneeded." % idx)
+    else:
+        reason = ("📝 brief-agents: this looks like architecture/code delegation, but the prompt "
+                  "doesn't reference the agent-briefing index. Re-issue the call after briefing "
+                  "the subagent with %s (paste the relevant rules or tell it to read that file) "
+                  "— or add '[no-brief]' to the prompt if briefing is genuinely unneeded." % idx)
 
-    if tool_name in ("Agent", "Task"):
+    if tool_name in ("Agent", "Task", "Bash"):
         _emit({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                       "permissionDecision": "deny",
                                       "permissionDecisionReason": reason}})

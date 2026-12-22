@@ -87,6 +87,17 @@ if [ ! -f "$ENTRY" ]; then
   exit 2
 fi
 
+# The pretool hook also matches EVERY Bash call (to catch free-agent-tool dispatches): an
+# ordinary Bash call leaves here, before any Python starts. Builtins only (case on a string).
+_in_read=0
+if [ "$MODE" = hook ] && [ "$_hook_name" = pretool ]; then
+  _in=$(cat); _in_read=1
+  case $_in in
+    *'"tool_name":"Bash"'*|*'"tool_name": "Bash"'*)
+      case $_in in *free-agent-tool*) ;; *) exit 0 ;; esac ;;
+  esac
+fi
+
 out=$(door_need_python 3.9 2>&1); rc=$?
 py=
 case $rc in
@@ -147,4 +158,8 @@ case $py in
   */*) PYDIR=${py%/*} ;;
   *)   PYDIR=. ;;
 esac
+if [ "$_in_read" = 1 ]; then  # stdin was consumed by the filter above: hand it on
+  printf '%s\n' "$_in" | door_exec "$PYDIR" "$py" "$ENTRY" "$@"
+  exit $?
+fi
 door_exec "$PYDIR" "$py" "$ENTRY" "$@"
