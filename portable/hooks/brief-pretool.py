@@ -95,7 +95,8 @@ def _dispatch_text(tool_input, cwd):
     cmd = str(tool_input.get("command", "") or "") if isinstance(tool_input, dict) else ""
     if DISPATCH_TOOL not in cmd or _NO_SEND.search(cmd):
         return None
-    parts = [cmd]
+    # drop the tool's own path: its ".py" would make EVERY dispatch look code-shaped
+    parts = [re.sub(r"\S*" + DISPATCH_TOOL + r"\S*", "", cmd)]
     for path in _REDIRECT_IN.findall(cmd):
         path = os.path.expanduser(path.strip("'\"").replace("$HOME", "~", 1))
         try:
