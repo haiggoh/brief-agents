@@ -25,8 +25,9 @@ disk and nudging you to hand it to every code/architecture subagent you spawn.
 
 1. **Generates `~/.claude/agent-briefing-index.md`** — a compact, one-line-per-entry digest
    grouped by source:
-   - **CLAUDE.md**: section headers + a one-line gist (global `~/.claude/CLAUDE.md` and any
-     project `CLAUDE.md`/`AGENTS.md` under the cwd).
+   - **CLAUDE.md**: section headers + a one-line gist (global `~/.claude/CLAUDE.md` and the
+     current repo's `CLAUDE.md`/`AGENTS.md`: from the cwd up to its git root; outside a
+     repo, the cwd's own files only — never a walk down into other projects).
    - **Memory**: the entries already in `~/.claude/projects/<cwd-slug>/memory/MEMORY.md`,
      behavioural (`feedback`/`project`) first, each pointing at its file for full detail.
      Skipped silently if no memory index exists.
@@ -43,7 +44,8 @@ disk and nudging you to hand it to every code/architecture subagent you spawn.
 
 3. **Regenerates only when sources change** — a cheap mtime fingerprint over the scanned
    files (sorted before hashing, so a harmless reorder doesn't trigger a rebuild) is
-   compared against the last stamped fingerprint at SessionStart.
+   compared against the last stamped fingerprint at SessionStart — in a detached,
+   lock-guarded background process, so session start never waits on it.
 
 4. **Enforces at call time** (PreToolUse on `Agent`/`Task`/`Workflow`): a SessionStart
    nudge fires once and is easy to lose track of by the time you actually delegate. So at
@@ -55,6 +57,13 @@ disk and nudging you to hand it to every code/architecture subagent you spawn.
    blocking every one would be too disruptive). `Agent(subagent_type="fork")` is exempt —
    a fork inherits the caller's full conversation context, so there is no fresh subagent
    to brief. Fail-safe: any error → allow, never crash.
+
+   **Stateless free-lane dispatches** (`free-agent-tool.py`, PreToolUse on `Bash`) are
+   delegations too, and are blocked the same way. The guard reads the payload from an inline
+   heredoc or a `< task.json` redirect. A dispatch cannot read files, so "briefed" means
+   the index is in the payload's `"files"` list (it gets inlined) or the rules are pasted.
+   An ordinary Bash call leaves the `sh` door before any Python starts. Headless free
+   sessions are full Claude Code sessions with their own context, so they are not gated.
 
 A hook still cannot rewrite another tool call's arguments, so it can't auto-inject the
 briefing text; what it can do is make the briefing exist, remind you at session start, and
@@ -103,7 +112,7 @@ file first.
 .claude-plugin/plugin.json   plugin manifest (no `hooks` key — hooks auto-load)
 hooks/hooks.json             SessionStart + PreToolUse wiring (both through the door)
 hooks/brief-check.py         staleness check + regen + the model-facing nudge (SessionStart)
-hooks/brief-pretool.py       call-time enforcement on Agent/Task/Workflow (PreToolUse)
+hooks/brief-pretool.py       call-time enforcement on Agent/Task/Workflow + free dispatches (PreToolUse)
 bin/brief-agents             door wrapper: floor check → ONE reason or private-Python bootstrap
 bin/brief-agents.py          CLI (generate / show / path / stale)
 bin/brief_agents_core.py     pure, fail-safe scan/parse/fingerprint/assembly logic (internal)

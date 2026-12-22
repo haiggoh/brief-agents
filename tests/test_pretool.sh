@@ -57,4 +57,28 @@ check "$rc" "brief-pretool.py exposes a one-line PRIMER (<= 160 chars)"
 H="$(python3 "$HOOK" --help </dev/null)"; rc=$?
 if [ "$rc" = 0 ] && [ -n "$H" ] && printf '%s' "$H" | grep -q 'PreToolUse' && [ "${H:0:1}" != "{" ]; then check 0 "--help prints docs, no hook JSON, exit 0"; else check 1 "--help prints docs, no hook JSON, exit 0"; fi
 
+# 10-15. 2026-12-22: stateless free-agent-tool dispatches are delegations too (a dispatch reads
+# no disk, so "briefed" = the index in its "files" or the rules pasted). JSON payloads built with
+# json.dumps so the embedded heredoc command is escaped exactly as Claude Code sends it.
+bashp() { python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","cwd":sys.argv[2],"tool_input":{"command":sys.argv[1]}}))' "$1" "${2:-$PWD}"; }
+DTMP="$(mktemp -d)"; trap 'rm -rf "$DTMP"' EXIT
+OUT="$(bashp 'git status --short' | python3 "$HOOK" 2>/dev/null)"
+[ -z "$OUT" ]; check $? "ordinary Bash call -> allow silently"
+OUT="$(bashp "python3 ~/src/free-agents/bin/free-agent-tool.py <<'EOF'
+{\"prompt\": \"Refactor the parser in core.py\", \"files\": [\"core.py\"]}
+EOF" | python3 "$HOOK" 2>/dev/null)"
+echo "$OUT" | grep -q '"permissionDecision": "deny"'; check $? "heredoc dispatch code+unbriefed -> deny"
+echo "$OUT" | grep -q '\\"files\\"'; check $? "dispatch deny reason says to add the index to \"files\""
+OUT="$(bashp "python3 bin/free-agent-tool.py <<'EOF'
+{\"prompt\": \"Refactor the parser in core.py\", \"files\": [\"core.py\", \"~/.claude/agent-briefing-index.md\"]}
+EOF" | python3 "$HOOK" 2>/dev/null)"
+[ -z "$OUT" ]; check $? "heredoc dispatch with the index in files -> allow"
+printf '%s' '{"prompt": "Implement the retry loop in fetch.py", "files": ["fetch.py"]}' > "$DTMP/task.json"
+OUT="$(bashp 'python3 bin/free-agent-tool.py --out res.json < task.json' "$DTMP" | python3 "$HOOK" 2>/dev/null)"
+echo "$OUT" | grep -q '"permissionDecision": "deny"'; check $? "< task.json dispatch (relative to payload cwd) code+unbriefed -> deny"
+OUT="$(bashp 'python3 bin/free-agent-tool.py < missing.json' "$DTMP" | python3 "$HOOK" 2>/dev/null)"
+[ -z "$OUT" ]; check $? "dispatch whose payload file is unreadable -> fail-safe allow"
+OUT="$(bashp 'python3 bin/free-agent-tool.py --list' | python3 "$HOOK" 2>/dev/null)"
+[ -z "$OUT" ]; check $? "free-agent-tool --list (sends nothing) -> allow"
+
 if [ "$fail" = 0 ]; then echo "ALL PASS"; else echo "SOME FAILED"; exit 1; fi

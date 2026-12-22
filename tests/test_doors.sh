@@ -21,7 +21,9 @@ probe() { # <name> <cmd>
   esac
 }
 
-AUDIT_PAYLOAD='{"tool_name":"Bash","tool_input":{"command":"true"},"session_id":"floor-doors"}'
+# Read, not Bash: since 0.3.0 the pretool hook gates Bash (dispatches), and an ordinary Bash
+# call leaves the door silently before Python, so a Bash probe would skip the floor path.
+AUDIT_PAYLOAD='{"tool_name":"Read","tool_input":{"file_path":"x"},"session_id":"floor-doors"}'
 
 # the hook doors (hooks.json): base floor -> ONE reason on stdout, exit 0 -> WORKS
 # (no DOOR_SESSION pin: each probe run is its own session — a pinned key would leave its

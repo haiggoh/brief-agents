@@ -17,7 +17,9 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOOR = os.path.join(ROOT, "bin", "brief-agents")
-AUDIT_PAYLOAD = ('{"tool_name":"Bash","tool_input":{"command":"true"},'
+# Read, not Bash: since 0.3.0 the pretool hook gates Bash (dispatches) and an ordinary Bash
+# call leaves the door silently before Python, so a Bash probe would skip the floor path.
+AUDIT_PAYLOAD = ('{"tool_name":"Read","tool_input":{"file_path":"x"},'
                  '"session_id":"floor-audit"}')
 
 
@@ -69,8 +71,9 @@ def test_hooks_json_routes_through_the_door():
     if bad:
         return ["hooks.json commands must route through the door wrapper, got: %r" % bad]
     named = sorted(c.rsplit("--hook ", 1)[1] for c in cmds)
-    if named != ["check", "pretool"]:
-        return ["hooks.json must name both hook entries via --hook (check, pretool), "
+    # pretool twice: Agent|Task|Workflow, and Bash for free-agent-tool dispatches (0.3.0)
+    if named != ["check", "pretool", "pretool"]:
+        return ["hooks.json must name the hook entries via --hook (check, pretool x2), "
                 "got: %r" % named]
     return []
 
@@ -215,7 +218,7 @@ def test_hook_door_pretool_acks_off_matcher_payload():
     problems = []
     if r.returncode != 0:
         problems.append("pretool ack rc=%d; stderr=%r" % (r.returncode, r.stderr))
-    if "outside this hook's gate" not in r.stdout or "Bash" not in r.stdout:
+    if "outside this hook's gate" not in r.stdout or "Read" not in r.stdout:
         problems.append("pretool must ack an off-gate payload on stdout, got: %r"
                         % r.stdout[:200])
     shutil.rmtree(home, ignore_errors=True)
@@ -237,6 +240,38 @@ def test_pretool_denial_preserved_through_door():
     if '"permissionDecision": "deny"' not in r.stdout:
         problems.append("code-shaped unbriefed Agent call must still be denied "
                         "through the door, got: %r" % r.stdout[:200])
+    shutil.rmtree(home, ignore_errors=True)
+    return problems
+
+
+def test_ordinary_bash_leaves_before_python():
+    """0.3.0: the pretool hook matches every Bash call. An ordinary one must exit 0 silently
+    BEFORE the Python floor check — proven on the no-Python floor, where reaching the check
+    would print the missing-Python reason."""
+    home = tempfile.mkdtemp()
+    env, _ = _floor_env(home)
+    r = _run([DOOR, "--hook", "pretool"], env,
+             stdin_text='{"tool_name":"Bash","tool_input":{"command":"git status"}}')
+    problems = []
+    if r.returncode != 0 or r.stdout.strip() or r.stderr.strip():
+        problems.append("ordinary Bash must leave silently before Python, got rc=%d out=%r "
+                        "err=%r" % (r.returncode, r.stdout[:200], r.stderr[:200]))
+    shutil.rmtree(home, ignore_errors=True)
+    return problems
+
+
+def test_dispatch_denied_through_door():
+    """The seam for the new route: a heredoc dispatch payload, JSON-escaped exactly as Claude
+    Code sends it, survives the door's stdin hand-off and is denied when unbriefed."""
+    home = tempfile.mkdtemp()
+    cmd = ("python3 bin/free-agent-tool.py <<'EOF'\n"
+           '{"prompt": "Refactor the parser in core.py", "files": ["core.py"]}\nEOF')
+    r = _run([DOOR, "--hook", "pretool"], _brief_agents_env(home),
+             stdin_text=json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}}))
+    problems = []
+    if r.returncode != 0 or '"permissionDecision": "deny"' not in r.stdout:
+        problems.append("unbriefed code dispatch must be denied through the door, got rc=%d "
+                        "out=%r" % (r.returncode, r.stdout[:200]))
     shutil.rmtree(home, ignore_errors=True)
     return problems
 
@@ -337,6 +372,9 @@ CHECKS = [("hooks.json routes through the door", test_hooks_json_routes_through_
            test_hook_door_pretool_acks_off_matcher_payload),
           ("pretool denial preserved through the door",
            test_pretool_denial_preserved_through_door),
+          ("ordinary Bash leaves the door before Python",
+           test_ordinary_bash_leaves_before_python),
+          ("dispatch denied through the door", test_dispatch_denied_through_door),
           ("broken install prints the door-kit reason",
            test_broken_install_guard_needs_door_kit),
           ("via-symlink route survives a readlink-less PATH",

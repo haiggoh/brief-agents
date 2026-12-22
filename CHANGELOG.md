@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.3.0] — 2026-12-22 — session start no longer waits on the scan; free dispatches are guarded
+
+### Fixed — SessionStart took 25–170 s under load
+
+- The staleness check walked 10,575 dirs (depth 4) under a folder of repos to find 2
+  CLAUDE.md files; it hit or exceeded the hook budget on busy mornings. Project scope is now
+  the **current repo**: from the cwd up to its git root (a `.git` dir or worktree file),
+  never below the cwd, never above the root; outside a repo, the cwd's own files only.
+  Memory and installed-plugin sections are unchanged.
+- The refresh runs in a **detached child** (`brief-check.py --refresh`, own session) behind
+  a non-blocking `flock`, so concurrent session starts run one refresh and the hook returns
+  at once (the nudge never depended on the index). `BRIEF_AGENTS_REFRESH_WAIT=1` joins the
+  child for tests.
+- The per-process walk cache (0.2.x) is gone; a few `stat` calls need none.
+
+### Added — stateless free-lane dispatches are delegations too
+
+- PreToolUse now also matches `Bash`: a `free-agent-tool.py` dispatch whose payload (inline
+  heredoc or `< task.json`, read relative to the call's cwd) is code-shaped and unbriefed is
+  **denied** like an Agent call. A dispatch reads no disk, so briefed = the index in its
+  `"files"` list or the rules pasted; the reason says so. `--list`/`--help`/`--resume` and an
+  unreadable payload file pass (fail-safe). Headless free sessions and forks stay exempt:
+  they carry full session context.
+- The `sh` door lets every ordinary Bash call out before Python starts (builtin `case`).
+- The door tests' floor probe is now a `Read` payload (a Bash probe now leaves the door
+  silently before the floor path).
+
 ## [0.2.9] — 2026-12-13 — every entry point is a floor-safe door
 
 ### Fixed — dependency-floor rollout (Task 7): no door crashes or goes silent on an untouched Mac
