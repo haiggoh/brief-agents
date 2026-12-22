@@ -78,6 +78,10 @@ OUT="$(bashp 'python3 bin/free-agent-tool.py --out res.json < task.json' "$DTMP"
 echo "$OUT" | grep -q '"permissionDecision": "deny"'; check $? "< task.json dispatch (relative to payload cwd) code+unbriefed -> deny"
 OUT="$(bashp 'python3 bin/free-agent-tool.py < missing.json' "$DTMP" | python3 "$HOOK" 2>/dev/null)"
 [ -z "$OUT" ]; check $? "dispatch whose payload file is unreadable -> fail-safe allow"
+OUT="$(bashp "python3 bin/free-agent-tool.py <<'EOF'
+{\"prompt\": \"Summarise the meeting notes below in five bullets\"}
+EOF" | python3 "$HOOK" 2>/dev/null)"
+[ -z "$OUT" ]; check $? "non-code dispatch -> allow (the tool's own .py name is not a code signal)"
 OUT="$(bashp 'python3 bin/free-agent-tool.py --list' | python3 "$HOOK" 2>/dev/null)"
 [ -z "$OUT" ]; check $? "free-agent-tool --list (sends nothing) -> allow"
 
