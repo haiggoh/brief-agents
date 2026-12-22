@@ -413,6 +413,8 @@ def test_project_scope_is_current_repo_only():
     with tempfile.TemporaryDirectory() as top:
         top = os.path.realpath(top)
         ws, repo, sub = (os.path.join(top, p) for p in ("ws", "ws/repo", "ws/repo/sub"))
+        # planted ancestor: must stay OUT in both the repo and the no-repo case
+        open(os.path.join(top, "CLAUDE.md"), "w").write("# above the workspace\n")
         for d in (ws, repo, sub):
             os.makedirs(d, exist_ok=True)
             open(os.path.join(d, "CLAUDE.md"), "w").write("# x\n")
