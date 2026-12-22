@@ -149,7 +149,7 @@
   ],
   "files": {
     ".claude-plugin/plugin.json": "b0799ad32f6feb2a2ba281474ebd1b1123d0167aee72103940582a187b48464f",
-    "hooks/brief-check.py": "4cb48f78af59faf4cb38aade92c4cd62c11562b73c615fd5db14b9454f22dadb",
+    "hooks/brief-check.py": "4c0e79f50c1d2763efcaaf8a168dc5d33bc910c6929ed7625ebdfeac0060fb7d",
     "hooks/brief-pretool.py": "fc4743d75e5c8f2cf96ad6c502c8470d6f7888eb4e2c6a919e041c85b4505096",
     "hooks/hooks.json": "34470e8945668cc6d3f6dbf7c23ec4660c4e19bfd8744e3e22418664e9dd7f1c",
     "lib/door/door-kit.json": "4e28199634a56e7126c87314324133dcf601b3ccb58949e4977ee6c5d5dc1bce",
@@ -158,11 +158,11 @@
     "lib/door/needs": "474ff562ee1a34a3563f1cc8020903cf79dce4ee19dfd9d6974de531b4cbfafa",
     "scripts/brief-agents": "1dc5b418d1b9dd14a17f21e35201f362593680df36248acbcbae093a489c6798",
     "scripts/brief-agents.py": "ce4a10d87c03a3392feb85657a8d6387b500843a53c5fe1f219930a38931a2b7",
-    "scripts/brief_agents_core.py": "aa9caa73c53cf696f8a20a1c631771619180c3112587d9af1ec5248e19914d01",
+    "scripts/brief_agents_core.py": "f546cb6afd252c3275e4ba5ef783a455c4ca016634c0e0249ad5e26253853e13",
     "skills/brief-agents/SKILL.md": "127180601033e3a0b7f95203e74589b82162564c2bd1914339e461be137ad80b"
   },
   "schema": "haiggoh-portable-build/1",
-  "source_commit": "745a6a8a503f184745121a60170cc8cec4f45d11",
+  "source_commit": "feeb07e905747835cd98a846cee4caabe177268e",
   "source_repo": "haiggoh/brief-agents",
   "transform_version": "3"
 }
