@@ -20,6 +20,9 @@ export BRIEF_AGENTS_INSTALLED_PLUGINS_FILE="$TMP/installed_plugins.json"
 export BRIEF_AGENTS_MEMORY_INDEX_FILE="$TMP/MEMORY.md"
 printf '# G\n## A rule\nthe gist\n' > "$BRIEF_AGENTS_GLOBAL_CLAUDE_MD"
 printf '{"plugins":{}}' > "$BRIEF_AGENTS_INSTALLED_PLUGINS_FILE"
+# The hook refreshes the index in a DETACHED child; WAIT makes it join that child so steps
+# 4-5 stay deterministic while still running the real spawn. Step 8 drops it.
+export BRIEF_AGENTS_REFRESH_WAIT=1
 
 OUT="$(python3 "$HOOK")"
 
@@ -79,5 +82,14 @@ check "$rc" "SessionStart additionalContext carries the PRIMER as its own whole 
 # 7) --help prints non-empty docs, no hook JSON (hook output starts with '{'), exit 0
 H="$(python3 "$HOOK" --help </dev/null)"; rc=$?
 if [ "$rc" = 0 ] && [ -n "$H" ] && [ "${H:0:1}" != "{" ]; then check 0 "--help prints docs, no hook JSON, exit 0"; else check 1 "--help prints docs, no hook JSON, exit 0"; fi
+
+# 8) 2026-12-22: the refresh never blocks session start. With the child slowed by 3 s the hook
+# must return with the index NOT yet written, and the detached child must then write it.
+unset BRIEF_AGENTS_REFRESH_WAIT
+export BRIEF_AGENTS_INDEX_FILE="$TMP/detached-index.md" BRIEF_AGENTS_FINGERPRINT_FILE="$TMP/detached-fp"
+BRIEF_AGENTS_TEST_REFRESH_DELAY=3 python3 "$HOOK" >/dev/null
+[ ! -f "$BRIEF_AGENTS_INDEX_FILE" ]; check $? "hook returns before the detached refresh finishes"
+i=0; while [ ! -f "$BRIEF_AGENTS_INDEX_FILE" ] && [ $i -lt 100 ]; do sleep 0.2; i=$((i+1)); done
+grep -q "A rule" "$BRIEF_AGENTS_INDEX_FILE" 2>/dev/null; check $? "detached child writes the index afterwards"
 
 if [ "$fail" = 0 ]; then echo "ALL PASS"; else echo "FAILURES"; exit 1; fi

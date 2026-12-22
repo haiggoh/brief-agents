@@ -135,37 +135,27 @@ def scan_claude_md(text):
     return out
 
 
-_WALK_CACHE = {}
-
-
 def find_project_claude_mds(cwd):
-    """Project-level CLAUDE.md / AGENTS.md under the cwd tree (not the global ~/.claude one).
+    """Project-level CLAUDE.md / AGENTS.md of the repo being worked on (not the global one).
 
-    Shallow, bounded walk: skips VCS/dependency/cache dirs and caps depth so a scan from a
-    huge tree stays cheap. Returns absolute paths, deterministically sorted.
-    Walked once per cwd per process (is_stale + generate asked 3x; ~10k dirs each from a
-    folder of repos) — the hook and CLI are short-lived, so a file appearing mid-run is moot."""
+    From cwd UP to the nearest git root (a `.git` dir or worktree file), never below cwd and
+    never above that root; outside any repo, the cwd's own files only. A subagent needs the
+    current repo's rules, not every project's — the old depth-4 downward walk listed 10,575
+    dirs from a folder of repos (25-170 s at SessionStart, 2026-12-22) to find 2 files.
+    A handful of stats, so no cache. Returns absolute paths, sorted."""
     cwd = os.path.abspath(cwd)
-    if cwd not in _WALK_CACHE:
-        _WALK_CACHE[cwd] = _walk_project_claude_mds(cwd)
-    return list(_WALK_CACHE[cwd])
-
-
-def _walk_project_claude_mds(cwd):
-    skip = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache",
-            ".pytest_cache", "dist", "build", ".next", "target", ".cache"}
-    names = {"CLAUDE.md", "AGENTS.md"}
-    found = []
-    base_depth = cwd.rstrip(os.sep).count(os.sep)
-    for root, dirs, files in os.walk(cwd):
-        # prune noisy dirs and hidden dirs (but allow the top-level itself)
-        dirs[:] = [d for d in dirs if d not in skip and not d.startswith(".")]
-        if root.count(os.sep) - base_depth >= 4:
-            dirs[:] = []  # depth cap
-        for fn in files:
-            if fn in names:
-                found.append(os.path.join(root, fn))
-    return sorted(found)
+    dirs, d = [], cwd
+    while True:
+        dirs.append(d)
+        if os.path.exists(os.path.join(d, ".git")):
+            break  # reached the repo root
+        parent = os.path.dirname(d)
+        if parent == d:
+            dirs = [cwd]  # no repo above cwd: its own files only
+            break
+        d = parent
+    return sorted(os.path.join(d, n) for d in dirs for n in ("AGENTS.md", "CLAUDE.md")
+                  if os.path.isfile(os.path.join(d, n)))
 
 
 # ---------------------------------------------------------------------------
@@ -454,6 +444,27 @@ def is_stale(cwd, home=None):
         return stored != current
     except Exception:
         return True
+
+
+def refresh_lock_path():
+    return index_output_path() + ".lock"
+
+
+def refresh_locked(cwd, home=None):
+    """Regenerate iff stale, under an exclusive non-blocking lock so concurrent session
+    starts run ONE refresh. Returns "busy" (another refresh holds it), "fresh" or "generated"."""
+    import fcntl
+    lock = refresh_lock_path()
+    os.makedirs(os.path.dirname(lock) or ".", exist_ok=True)
+    with open(lock, "a") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return "busy"
+        if not is_stale(cwd, home):
+            return "fresh"
+        generate(cwd, home)
+        return "generated"
 
 
 # ---------------------------------------------------------------------------

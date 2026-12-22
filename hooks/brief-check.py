@@ -9,7 +9,8 @@ session start):
      installed_plugins.json) and regenerate ~/.claude/agent-briefing-index.md only when
      something changed since the last generation. Sorted-before-hash, mtime-based —
      mirrors no-hidden-changes' surfaces_fingerprint and get-haiggoh's throttle spirit.
-     Does NOT depend on any other plugin being installed.
+     Does NOT depend on any other plugin being installed. Runs in a DETACHED child
+     (`--refresh`, locked so concurrent starts run one), so session start never waits on it.
 
   2. MODEL-FACING NUDGE (hookSpecificOutput.additionalContext, no user-visible banner):
      tell the ORCHESTRATING Claude to brief subagents with the index before delegating
@@ -40,14 +41,33 @@ NUDGE = (
 
 
 def _refresh_index():
-    """Regenerate the index iff stale. Wrapped so any failure is swallowed — the nudge
-    must still emit even if generation blows up on some malformed input."""
+    """Start `<this file> --refresh` DETACHED and return at once: the nudge never depends on
+    the index, so session start must not wait on the scan (2026-12-22: 25-170 s under load).
+    Own session, so a hook-timeout kill of our process group cannot take it down.
+    BRIEF_AGENTS_REFRESH_WAIT=1 joins the child (tests). Any failure is swallowed."""
     try:
-        import brief_agents_core as core
-        if core.is_stale(os.getcwd()):
-            core.generate(os.getcwd())
+        import subprocess
+        p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--refresh"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+        if os.environ.get("BRIEF_AGENTS_REFRESH_WAIT"):
+            p.wait(timeout=120)
     except Exception:
         pass
+
+
+def _run_refresh():
+    """The detached child: regenerate iff stale, one refresh at a time (lock)."""
+    try:
+        delay = float(os.environ.get("BRIEF_AGENTS_TEST_REFRESH_DELAY") or 0)
+        if delay:
+            import time
+            time.sleep(delay)  # test-only: proves the hook does not wait for us
+        import brief_agents_core as core
+        core.refresh_locked(os.getcwd())
+    except Exception:
+        pass
+    return 0
 
 
 def _primer_line() -> str:
@@ -83,6 +103,8 @@ def main():
     if any(a in ("-h", "--help") for a in sys.argv[1:]):
         sys.stdout.write(__doc__ or "")
         return 0
+    if sys.argv[1:] == ["--refresh"]:
+        return _run_refresh()
     _refresh_index()
     ctx = NUDGE
     primer = _primer_line()

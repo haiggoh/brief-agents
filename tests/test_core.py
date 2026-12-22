@@ -405,43 +405,64 @@ def test_cwd_slug():
     check(core.cwd_slug("/a/b.c") == "-a-b-c", "slugs . to - as well")
 
 
-def test_project_walk_runs_once_per_process():
-    """2026-12-13: is_stale + generate walked the cwd tree 3x (~10k dirs from a repo-of-repos
-    folder) -> up to 17 s at SessionStart. One walk per cwd per process."""
-    print("find_project_claude_mds walks once")
+def test_project_scope_is_current_repo_only():
+    """2026-12-22: the depth-4 walk listed 10,575 dirs from ~/ClaudeWorkspace (25-170 s under
+    load) to find 2 files. A subagent only needs the repo being worked on (user, 2026-12-22):
+    cwd up to its git root, never below cwd, never above the root; no repo -> cwd only."""
+    print("find_project_claude_mds = current repo only")
+    with tempfile.TemporaryDirectory() as top:
+        top = os.path.realpath(top)
+        ws, repo, sub = (os.path.join(top, p) for p in ("ws", "ws/repo", "ws/repo/sub"))
+        for d in (ws, repo, sub):
+            os.makedirs(d, exist_ok=True)
+            open(os.path.join(d, "CLAUDE.md"), "w").write("# x\n")
+        open(os.path.join(repo, "AGENTS.md"), "w").write("# x\n")
+        open(os.path.join(repo, ".git"), "w").write("gitdir: elsewhere\n")  # worktree-style .git FILE
+        got = core.find_project_claude_mds(sub)
+        want = sorted([os.path.join(sub, "CLAUDE.md"), os.path.join(repo, "CLAUDE.md"),
+                       os.path.join(repo, "AGENTS.md")])
+        check(got == want, "from a repo subdir: cwd up to the git root (got %r)" % got)
+        check(core.find_project_claude_mds(repo) == sorted([os.path.join(repo, "AGENTS.md"),
+                                                            os.path.join(repo, "CLAUDE.md")]),
+              "at the repo root: never walks down into sub/")
+        check(core.find_project_claude_mds(ws) == [os.path.join(ws, "CLAUDE.md")],
+              "outside a repo: the cwd's own files only, no walk into child repos")
+
+
+def test_refresh_skips_when_locked():
+    """Concurrent session starts must not run concurrent refreshes: the second one sees the
+    lock and leaves without scanning."""
+    print("refresh_locked")
+    import fcntl
     with tempfile.TemporaryDirectory() as d:
         open(os.path.join(d, "CLAUDE.md"), "w").write("# t\n## H\ngist\n")
-        os.environ["BRIEF_AGENTS_INDEX_FILE"] = os.path.join(d, "index.md")
-        os.environ["BRIEF_AGENTS_FINGERPRINT_FILE"] = os.path.join(d, "fp")
-        os.environ["BRIEF_AGENTS_GLOBAL_CLAUDE_MD"] = os.path.join(d, "CLAUDE.md")
-        os.environ["BRIEF_AGENTS_INSTALLED_PLUGINS_FILE"] = os.path.join(d, "ip.json")
-        os.environ["BRIEF_AGENTS_MEMORY_INDEX_FILE"] = os.path.join(d, "MEMORY.md")
-        real, calls = core.os.walk, []
-        core.os.walk = lambda *a, **k: (calls.append(a[0]), real(*a, **k))[1]
+        env = {"BRIEF_AGENTS_INDEX_FILE": os.path.join(d, "index.md"),
+               "BRIEF_AGENTS_FINGERPRINT_FILE": os.path.join(d, "fp"),
+               "BRIEF_AGENTS_GLOBAL_CLAUDE_MD": os.path.join(d, "CLAUDE.md"),
+               "BRIEF_AGENTS_INSTALLED_PLUGINS_FILE": os.path.join(d, "ip.json"),
+               "BRIEF_AGENTS_MEMORY_INDEX_FILE": os.path.join(d, "MEMORY.md")}
+        os.environ.update(env)
         try:
-            core.is_stale(d)
-            core.generate(d)
-            found = core.find_project_claude_mds(d)
-            found.append("mutated-by-caller")
-            check(calls.count(os.path.abspath(d)) == 1, "one walk for is_stale + generate (got %d)" % calls.count(os.path.abspath(d)))
-            check("mutated-by-caller" not in core.find_project_claude_mds(d), "callers get a copy, not the cache")
+            with open(core.refresh_lock_path(), "w") as held:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                check(core.refresh_locked(d) == "busy", "held lock -> busy")
+                check(not os.path.exists(env["BRIEF_AGENTS_INDEX_FILE"]), "busy run writes nothing")
+            check(core.refresh_locked(d) == "generated", "free lock + stale -> generated")
+            check(core.refresh_locked(d) == "fresh", "free lock + fresh -> fresh")
         finally:
-            core.os.walk = real
-            for k in ("BRIEF_AGENTS_INDEX_FILE", "BRIEF_AGENTS_FINGERPRINT_FILE",
-                      "BRIEF_AGENTS_GLOBAL_CLAUDE_MD", "BRIEF_AGENTS_INSTALLED_PLUGINS_FILE",
-                      "BRIEF_AGENTS_MEMORY_INDEX_FILE"):
+            for k in env:
                 os.environ.pop(k, None)
 
 
 def main():
-    for fn in (test_scan_claude_md, test_extract_nudge_bash, test_extract_nudge_python,
+    for fn in (test_project_scope_is_current_repo_only, test_refresh_skips_when_locked,
+               test_scan_claude_md, test_extract_nudge_bash, test_extract_nudge_python,
                test_extract_nudge_fallback, test_extract_nudge_truncated_fragment,
                test_parse_memory_index, test_rank_memory_entries,
                test_filter_memory_for_agents, test_cap_with_pointer,
                test_fingerprint, test_is_stale, test_generate_degraded_scan_no_fresh_stamp,
                test_load_installed_plugins,
-               test_plugin_briefing_line, test_build_index, test_cwd_slug,
-               test_project_walk_runs_once_per_process):
+               test_plugin_briefing_line, test_build_index, test_cwd_slug):
         fn()
     if _fails:
         print("\nFAILURES: %d" % len(_fails))
